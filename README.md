@@ -6,26 +6,28 @@ Officers verify, inspect and act; the citizen tracks every step with a ticket ID
 
 **Stack:** Python, Flask, SQLite, Pillow, Leaflet (OpenStreetMap). No build step.
 
-## Run it (2 minutes)
+## Run locally
 
 ```bash
 python -m venv venv
 source venv/bin/activate          # Windows: venv\Scripts\activate
 pip install -r requirements.txt
-python seed_demo.py               # optional: 10 demo complaints around Nagpur
+flask --app app create-admin      # prompts for the initial admin credentials
 python app.py                     # open http://localhost:5000
 ```
 
+On Windows PowerShell, activate the environment with
+`.\venv\Scripts\Activate.ps1`. Users can register from the first page; their
+passwords are stored as hashes in the local SQLite database. Admin and officer
+accounts are created privately, not through public registration. Create an
+officer with `flask --app app create-officer --department MPCB` (or
+`MUNICIPAL` / `POLICE`).
+
+No sample complaints or demo accounts are inserted automatically. The Flask
+backend stores complaints and accounts in `pollution.db`; `/api/map` is the
+public, privacy-safe read API.
+
 Run the tests any time: `python -m unittest discover -s tests -v`
-
-### Demo logins (change before going live!)
-
-| Username  | Password     | Role                    |
-|-----------|--------------|-------------------------|
-| `admin`   | `admin123`   | Admin - sees everything |
-| `mpcb1`   | `officer123` | MPCB officer            |
-| `muni1`   | `officer123` | Municipal officer       |
-| `police1` | `officer123` | Police (noise) officer  |
 
 ## The flow
 
@@ -64,11 +66,11 @@ everything as CSV. Officers export only their own department.
 
 | URL | Who | What |
 |-----|-----|------|
-| `/` | everyone | Landing page + live counters |
-| `/report` | citizen | Photo + location + description form |
+| `/` | everyone | Login choices and registration |
+| `/report` | signed-in user | Photo + location + description form |
 | `/track?ticket=...` | citizen | Progress bar, timeline, proof photos |
 | `/map` | everyone | Public map of complaints (no personal data) |
-| `/login`, `/dashboard` | officer/admin | Filter, search, open a complaint |
+| `/dashboard` | officer/admin | Filter, search, open a complaint |
 | `/complaint/<id>` | officer/admin | Update status, assign (admin), history |
 | `/export.csv` | officer/admin | Download complaints |
 
@@ -80,8 +82,7 @@ All workflow settings are at the top of `app.py`:
 - `CATEGORIES` - pollution types, which department handles each, default priority
 - `STATUSES` - the status steps
 
-Add officers by inserting rows into the `users` table (use
-`werkzeug.security.generate_password_hash` for the password).
+Create officers with `flask --app app create-officer --department <department>`.
 
 ## Security already included
 
@@ -92,7 +93,7 @@ never exposes names, phone numbers or addresses.
 
 ## Before real deployment
 
-1. `export SECRET_KEY="<long random string>"` and change all demo passwords.
+1. Set `SECRET_KEY` to a long random value.
 2. Serve with gunicorn behind HTTPS: `gunicorn -w 3 -b 0.0.0.0:8000 app:app`
 3. Back up `pollution.db` and the `uploads/` folder.
 4. Optional next steps: SMS/email on status change, Marathi/Hindi UI toggle,

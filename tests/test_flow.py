@@ -28,22 +28,49 @@ class FlowTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         portal.app.config["TESTING"] = True
+        with portal.app.app_context():
+            db = portal.get_db()
+            for username, password, name, role, department in (
+                ("admin", "admin123", "Test Admin", "admin", None),
+                ("mpcb1", "officer123", "Test MPCB Officer", "officer", "MPCB"),
+                ("muni1", "officer123", "Test Municipal Officer", "officer", "MUNICIPAL"),
+                ("police1", "officer123", "Test Police Officer", "officer", "POLICE"),
+            ):
+                db.execute(
+                    "INSERT INTO users (username, password_hash, full_name, role, department) "
+                    "VALUES (?,?,?,?,?)",
+                    (username, portal.generate_password_hash(password), name, role, department),
+                )
+            db.commit()
 
-    def token(self, c):
-        c.get("/report")
+    def token(self, c, url="/login/admin"):
+        c.get(url)
         with c.session_transaction() as s:
             return s["_csrf"]
 
     def login(self, user, pwd="officer123"):
         c = portal.app.test_client()
-        r = c.post("/login", data={"_csrf": self.token(c), "username": user, "password": pwd})
+        r = c.post("/login/admin", data={
+            "_csrf": self.token(c), "username": user, "password": pwd})
+        self.assertEqual(r.status_code, 302, r.data[:200])
+        return c
+
+    def register_user(self, username="reporter1", password="password123"):
+        c = portal.app.test_client()
+        r = c.post("/register", data={
+            "_csrf": self.token(c, "/register"),
+            "full_name": "Test Citizen",
+            "username": username,
+            "password": password,
+            "confirm_password": password,
+        })
         self.assertEqual(r.status_code, 302, r.data[:200])
         return c
 
     def file_complaint(self, category="air", phone="9876543210"):
-        c = portal.app.test_client()
+        c = self.register_user(username=f"reporter{phone[-4:]}")
         r = c.post("/report", data={
-            "_csrf": self.token(c), "category": category,
+            "_csrf": self.token(c, "/report"), "category": category,
             "description": "Heavy smoke from the factory every night",
             "address": "MIDC Hingna", "city": "Nagpur", "lat": "21.09", "lng": "78.99",
             "name": "Test Citizen", "phone": phone, "photo": (png_bytes(), "p.png"),
@@ -53,20 +80,58 @@ class FlowTest(unittest.TestCase):
 
     def test_pages_load(self):
         c = portal.app.test_client()
-        for url in ("/", "/report", "/track", "/map", "/login", "/api/map"):
+        for url in ("/", "/register", "/login", "/login/admin", "/login/user",
+                    "/track", "/map", "/api/map"):
             self.assertEqual(c.get(url).status_code, 200, url)
+        report_login = c.get("/report")
+        self.assertEqual(report_login.status_code, 302)
+        self.assertIn("/login/user", report_login.headers["Location"])
 
     def test_csrf_enforced(self):
         c = portal.app.test_client()
         self.assertEqual(c.post("/report", data={"category": "air"}).status_code, 400)
 
+    def test_registration_persists_hashed_password_and_user_role(self):
+        username = "registered_user"
+        c = self.register_user(username=username)
+        conn = sqlite3.connect(portal.DB_PATH)
+        try:
+            row = conn.execute(
+                "SELECT password_hash, full_name FROM citizen_accounts WHERE username=?",
+                (username,),
+            ).fetchone()
+        finally:
+            conn.close()
+        self.assertIsNotNone(row)
+        self.assertNotEqual(row[0], "password123")
+        self.assertEqual(row[1], "Test Citizen")
+
+        with c.session_transaction() as s:
+            self.assertEqual(s["role"], "user")
+
+        user_login = portal.app.test_client()
+        signed_in = user_login.post("/login/user", data={
+            "_csrf": self.token(user_login, "/login/user"),
+            "username": username,
+            "password": "password123",
+        })
+        self.assertEqual(signed_in.status_code, 302)
+        self.assertEqual(signed_in.headers["Location"], "/report")
+
+        staff_login = user_login.post("/login/admin", data={
+            "_csrf": self.token(user_login, "/login/admin"),
+            "username": username,
+            "password": "password123",
+        })
+        self.assertEqual(staff_login.status_code, 401)
+
     def test_validation_and_bad_image(self):
-        c = portal.app.test_client()
-        r = c.post("/report", data={"_csrf": self.token(c), "category": "air", "description": "short"},
+        c = self.register_user(username="validation_user")
+        r = c.post("/report", data={"_csrf": self.token(c, "/report"), "category": "air", "description": "short"},
                    content_type="multipart/form-data")
         self.assertEqual(r.status_code, 400)
         r = c.post("/report", data={
-            "_csrf": self.token(c), "category": "air", "description": "A long enough description",
+            "_csrf": self.token(c, "/report"), "category": "air", "description": "A long enough description",
             "address": "x", "photo": (io.BytesIO(b"not an image"), "x.png")},
             content_type="multipart/form-data")
         self.assertEqual(r.status_code, 400)
@@ -126,10 +191,11 @@ class FlowTest(unittest.TestCase):
     def test_auth_required_and_safe_redirect(self):
         c = portal.app.test_client()
         self.assertEqual(c.get("/dashboard").status_code, 302)
-        r = c.post("/login?next=//evil.com", data={
-            "_csrf": self.token(c), "username": "admin", "password": "admin123"})
+        r = c.post("/login/admin?next=//evil.com", data={
+            "_csrf": self.token(c, "/login/admin"), "username": "admin", "password": "admin123"})
         self.assertNotIn("evil.com", r.headers["Location"])
-        bad = c.post("/login", data={"_csrf": self.token(c), "username": "admin", "password": "nope"})
+        bad = c.post("/login/admin", data={
+            "_csrf": self.token(c, "/login/admin"), "username": "admin", "password": "nope"})
         self.assertEqual(bad.status_code, 401)
 
 

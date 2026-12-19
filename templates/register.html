@@ -1,0 +1,26 @@
+{% extends "base.html" %}
+{% block title %}Register{% endblock %}
+{% block content %}
+<div class="card tiny">
+  <h1>Create a user account</h1>
+  <p class="muted small">Registration is for user accounts. Admin and staff accounts are created privately.</p>
+  <form method="post">
+    <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+    <label>Full name
+      <input type="text" name="full_name" value="{{ form.get('full_name', '') }}" maxlength="80" autocomplete="name" required>
+    </label>
+    <label>Username
+      <input type="text" name="username" value="{{ form.get('username', '') }}" minlength="3" maxlength="32"
+        pattern="[A-Za-z0-9_.-]+" autocomplete="username" required>
+    </label>
+    <label>Password
+      <input type="password" name="password" minlength="8" maxlength="128" autocomplete="new-password" required>
+    </label>
+    <label>Confirm password
+      <input type="password" name="confirm_password" minlength="8" maxlength="128" autocomplete="new-password" required>
+    </label>
+    <button class="btn full" type="submit">Register</button>
+  </form>
+  <p class="center small">Already registered? <a href="{{ url_for('login', account_type='user') }}">User login</a></p>
+</div>
+{% endblock %}

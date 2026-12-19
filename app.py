@@ -15,6 +15,7 @@ import time
 from datetime import datetime, timedelta, timezone
 from functools import wraps
 
+import click
 from flask import (Flask, Response, abort, flash, g, jsonify, redirect,
                    render_template, request, send_from_directory, session,
                    url_for)
@@ -79,6 +80,13 @@ CREATE TABLE IF NOT EXISTS users (
     role TEXT NOT NULL CHECK (role IN ('admin','officer')),
     department TEXT
 );
+CREATE TABLE IF NOT EXISTS citizen_accounts (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    username TEXT NOT NULL COLLATE NOCASE UNIQUE,
+    password_hash TEXT NOT NULL,
+    full_name TEXT NOT NULL,
+    created_at TEXT NOT NULL
+);
 CREATE TABLE IF NOT EXISTS complaints (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     ticket TEXT UNIQUE NOT NULL,
@@ -112,14 +120,6 @@ CREATE INDEX IF NOT EXISTS idx_c_dept ON complaints(department);
 CREATE INDEX IF NOT EXISTS idx_u_complaint ON updates(complaint_id);
 """
 
-DEFAULT_USERS = [
-    ("admin", "admin123", "Control Room Admin", "admin", None),
-    ("mpcb1", "officer123", "R. Deshmukh (MPCB)", "officer", "MPCB"),
-    ("muni1", "officer123", "S. Patil (Municipal)", "officer", "MUNICIPAL"),
-    ("police1", "officer123", "A. Kulkarni (Police)", "officer", "POLICE"),
-]
-
-
 def now():
     return datetime.now(IST).strftime("%Y-%m-%d %H:%M:%S")
 
@@ -142,18 +142,48 @@ def close_db(_exc):
 def init_db():
     db = sqlite3.connect(DB_PATH)
     db.executescript(SCHEMA)
-    if db.execute("SELECT COUNT(*) FROM users").fetchone()[0] == 0:
-        for username, pwd, name, role, dept in DEFAULT_USERS:
-            db.execute(
-                "INSERT INTO users (username, password_hash, full_name, role, department) "
-                "VALUES (?,?,?,?,?)",
-                (username, generate_password_hash(pwd), name, role, dept),
-            )
     db.commit()
     db.close()
 
 
 init_db()
+
+
+def create_staff_account(username, password, full_name, role, department=None):
+    db = sqlite3.connect(DB_PATH)
+    try:
+        db.execute(
+            "INSERT INTO users (username, password_hash, full_name, role, department) "
+            "VALUES (?,?,?,?,?)",
+            (username, generate_password_hash(password), full_name, role, department),
+        )
+        db.commit()
+    except sqlite3.IntegrityError as exc:
+        raise click.ClickException(f"Username '{username}' already exists.") from exc
+    finally:
+        db.close()
+
+
+@app.cli.command("create-admin")
+@click.option("--username", prompt=True)
+@click.option("--full-name", prompt=True)
+@click.password_option()
+def create_admin(username, full_name, password):
+    """Create an admin account without exposing admin registration publicly."""
+    create_staff_account(username, password, full_name, "admin")
+    click.echo(f"Admin account '{username}' created.")
+
+
+@app.cli.command("create-officer")
+@click.option("--username", prompt=True)
+@click.option("--full-name", prompt=True)
+@click.option("--department", type=click.Choice(sorted(DEPARTMENTS)), required=True)
+@click.password_option()
+def create_officer(username, full_name, department, password):
+    """Create an officer account for a department."""
+    create_staff_account(username, password, full_name, "officer", department)
+    click.echo(f"Officer account '{username}' created for {department}.")
+
 
 # --------------------------------------------------------------------------
 # Helpers
@@ -259,8 +289,12 @@ def login_required(role=None):
         @wraps(fn)
         def wrapper(*a, **kw):
             if "uid" not in session:
-                return redirect(url_for("login", next=request.path))
-            if role and session.get("role") != role:
+                account_type = "user" if role == "user" else "admin"
+                return redirect(url_for("login", account_type=account_type, next=request.path))
+            allowed_roles = role or ("admin", "officer")
+            if isinstance(allowed_roles, str):
+                allowed_roles = (allowed_roles,)
+            if session.get("role") not in allowed_roles:
                 abort(403)
             return fn(*a, **kw)
         return wrapper
@@ -293,16 +327,59 @@ def get_allowed_complaint(cid):
 
 @app.route("/")
 def index():
+    if "uid" in session:
+        if session.get("role") == "user":
+            return redirect(url_for("report"))
+        return redirect(url_for("dashboard"))
+    return render_template("index.html")
+
+
+@app.route("/register", methods=["GET", "POST"])
+def register():
+    if request.method == "GET":
+        return render_template("register.html", form={})
+
+    f = request.form
+    full_name = f.get("full_name", "").strip()
+    username = f.get("username", "").strip()
+    password = f.get("password", "")
+    confirm_password = f.get("confirm_password", "")
+
+    errors = []
+    if len(full_name) < 2 or len(full_name) > 80:
+        errors.append("Enter your name (2 to 80 characters).")
+    if not re.fullmatch(r"[A-Za-z0-9_.-]{3,32}", username):
+        errors.append("Username must be 3 to 32 characters: letters, numbers, dot, dash or underscore.")
+    if len(password) < 8 or len(password) > 128:
+        errors.append("Password must be between 8 and 128 characters.")
+    if password != confirm_password:
+        errors.append("Passwords do not match.")
+
+    if errors:
+        for error in errors:
+            flash(error, "error")
+        return render_template("register.html", form=f), 400
+
     db = get_db()
-    total = db.execute("SELECT COUNT(*) FROM complaints").fetchone()[0]
-    resolved = db.execute("SELECT COUNT(*) FROM complaints WHERE status='resolved'").fetchone()[0]
-    in_progress = db.execute(
-        "SELECT COUNT(*) FROM complaints WHERE status IN ('under_review','inspection','action_taken')"
-    ).fetchone()[0]
-    return render_template("index.html", total=total, resolved=resolved, in_progress=in_progress)
+    try:
+        cursor = db.execute(
+            "INSERT INTO citizen_accounts (username, password_hash, full_name, created_at) "
+            "VALUES (?,?,?,?)",
+            (username, generate_password_hash(password), full_name, now()),
+        )
+        db.commit()
+    except sqlite3.IntegrityError:
+        flash("That username is already registered. Choose another one.", "error")
+        return render_template("register.html", form=f), 409
+
+    session.clear()
+    session.update(uid=cursor.lastrowid, username=username, full_name=full_name, role="user")
+    flash("Your account has been created.", "ok")
+    return redirect(url_for("report"))
 
 
 @app.route("/report", methods=["GET", "POST"])
+@login_required("user")
 def report():
     if request.method == "GET":
         return render_template("report.html", form={})
@@ -421,23 +498,43 @@ def uploaded(filename):
 # --------------------------------------------------------------------------
 
 
-@app.route("/login", methods=["GET", "POST"])
-def login():
+@app.route("/login", defaults={"account_type": None}, methods=["GET"])
+@app.route("/login/<account_type>", methods=["GET", "POST"])
+def login(account_type):
+    if account_type is None:
+        return render_template("index.html")
+    if account_type not in ("admin", "user"):
+        abort(404)
+
     if request.method == "POST":
         username = request.form.get("username", "").strip()
         password = request.form.get("password", "")
-        user = get_db().execute("SELECT * FROM users WHERE username=?", (username,)).fetchone()
+        if account_type == "user":
+            user = get_db().execute(
+                "SELECT id, username, password_hash, full_name FROM citizen_accounts WHERE username=?",
+                (username,),
+            ).fetchone()
+            role = "user"
+            department = None
+        else:
+            user = get_db().execute(
+                "SELECT * FROM users WHERE username=? AND role IN ('admin','officer')",
+                (username,),
+            ).fetchone()
+            role = user["role"] if user else None
+            department = user["department"] if user else None
+
         if user and check_password_hash(user["password_hash"], password):
             session.clear()
             session.update(uid=user["id"], username=user["username"], full_name=user["full_name"],
-                           role=user["role"], department=user["department"])
+                           role=role, department=department)
             nxt = request.args.get("next", "")
             if not nxt.startswith("/") or nxt.startswith("//"):
-                nxt = url_for("dashboard")
+                nxt = url_for("report") if role == "user" else url_for("dashboard")
             return redirect(nxt)
         flash("Wrong username or password.", "error")
-        return render_template("login.html"), 401
-    return render_template("login.html")
+        return render_template("login.html", account_type=account_type), 401
+    return render_template("login.html", account_type=account_type)
 
 
 @app.route("/logout", methods=["POST"])

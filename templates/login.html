@@ -1,14 +1,21 @@
 {% extends "base.html" %}
-{% block title %}Officer login{% endblock %}
+{% block title %}{{ 'Admin' if account_type == 'admin' else 'User' }} login{% endblock %}
 {% block content %}
 <div class="card tiny">
-  <h1>Officer login</h1>
+  <h1>{{ 'Admin / staff login' if account_type == 'admin' else 'User login' }}</h1>
+  {% if account_type == 'admin' %}
+    <p class="muted small">For administrators and department officers.</p>
+  {% endif %}
   <form method="post">
     <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
     <label>Username <input type="text" name="username" autocomplete="username" required autofocus></label>
     <label>Password <input type="password" name="password" autocomplete="current-password" required></label>
     <button class="btn full" type="submit">Sign in</button>
   </form>
-  <p class="muted small">Demo accounts: <code>admin / admin123</code>, <code>mpcb1 / officer123</code>. Change these before going live.</p>
+  {% if account_type == 'user' %}
+    <p class="center small">Don't have an account? <a href="{{ url_for('register') }}">Register</a></p>
+  {% else %}
+    <p class="center small"><a href="{{ url_for('login', account_type='user') }}">User login</a></p>
+  {% endif %}
 </div>
 {% endblock %}
