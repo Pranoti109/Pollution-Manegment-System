@@ -1,0 +1,112 @@
+{% extends "base.html" %}
+{% block title %}{{ c.ticket }}{% endblock %}
+{% block head %}
+{% if c.lat is not none %}<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">{% endif %}
+{% endblock %}
+{% block content %}
+<p><a href="{{ url_for('dashboard') }}">← Back to dashboard</a></p>
+
+<div class="card">
+  <div class="head">
+    <div>
+      <div class="muted">Ticket</div>
+      <h2 class="mono">{{ c.ticket }}</h2>
+    </div>
+    <div>
+      <span class="prio p-{{ c.priority }}">{{ c.priority }} priority</span>
+      <span class="badge s-{{ c.status }}">{{ c.status|status }}</span>
+    </div>
+  </div>
+
+  <div class="grid2">
+    <div>
+      <a href="{{ url_for('uploaded', filename=c.photo) }}" target="_blank" rel="noopener">
+        <img class="photo" src="{{ url_for('uploaded', filename=c.photo) }}" alt="Complaint photo">
+      </a>
+      {% if c.lat is not none %}<div id="miniMap" class="map mini" data-lat="{{ c.lat }}" data-lng="{{ c.lng }}"></div>{% endif %}
+    </div>
+    <dl class="facts">
+      <dt>Type</dt><dd>{{ c.category|cat }}</dd>
+      <dt>Department</dt><dd>{{ c.department|dept }}</dd>
+      <dt>Assigned officer</dt><dd>{{ c.officer_name or 'Not assigned' }}</dd>
+      <dt>Address</dt><dd>{{ c.address or '—' }}{% if c.city %}, {{ c.city }}{% endif %}</dd>
+      {% if c.lat is not none %}
+      <dt>GPS</dt><dd><a target="_blank" rel="noopener" href="https://www.openstreetmap.org/?mlat={{ c.lat }}&mlon={{ c.lng }}#map=17/{{ c.lat }}/{{ c.lng }}">{{ '%.5f'|format(c.lat) }}, {{ '%.5f'|format(c.lng) }}</a></dd>
+      {% endif %}
+      <dt>Reporter</dt><dd>{{ c.reporter_name or 'Anonymous' }}{% if c.reporter_phone %} · <a href="tel:{{ c.reporter_phone }}">{{ c.reporter_phone }}</a>{% endif %}</dd>
+      <dt>Filed on</dt><dd>{{ c.created_at|when }}</dd>
+      <dt>Details</dt><dd>{{ c.description }}</dd>
+    </dl>
+  </div>
+</div>
+
+<div class="grid2 top">
+  <div class="card">
+    <h3>Update status</h3>
+    <form method="post" action="{{ url_for('update_complaint', cid=c.id) }}" enctype="multipart/form-data">
+      <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+      <label>New status
+        <select name="status" required>
+          {% for k, v in STATUSES %}<option value="{{ k }}" {{ 'selected' if c.status == k }}>{{ v }}</option>{% endfor %}
+        </select>
+      </label>
+      <label>Remark (visible to the citizen) *
+        <textarea name="remark" rows="3" required placeholder="e.g. Site inspected, notice issued to the factory owner."></textarea>
+      </label>
+      <label>Proof photo (optional)
+        <input type="file" name="photo" accept="image/*" capture="environment">
+      </label>
+      <button class="btn full" type="submit">Save update</button>
+    </form>
+
+    {% if current_role == 'admin' %}
+    <hr>
+    <h3>Assign</h3>
+    <form method="post" action="{{ url_for('assign_complaint', cid=c.id) }}">
+      <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+      <label>Department
+        <select name="department" id="deptSel">
+          {% for k, v in DEPARTMENTS.items() %}<option value="{{ k }}" {{ 'selected' if c.department == k }}>{{ v }}</option>{% endfor %}
+        </select>
+      </label>
+      <label>Officer
+        <select name="officer_id" id="officerSel">
+          <option value="">— Unassigned —</option>
+          {% for o in officers %}
+            <option value="{{ o.id }}" data-dept="{{ o.department }}" {{ 'selected' if c.assigned_to == o.id }}>{{ o.full_name }}</option>
+          {% endfor %}
+        </select>
+      </label>
+      <button class="btn ghost full" type="submit">Save assignment</button>
+    </form>
+    {% endif %}
+  </div>
+
+  <div class="card">
+    <h3>History</h3>
+    <ul class="timeline">
+      {% for u in updates %}
+        <li>
+          <div class="when">{{ u.created_at|when }} · <span class="badge s-{{ u.status }}">{{ u.status|status }}</span></div>
+          <p>{{ u.remark }}</p>
+          <div class="muted">— {{ u.by_name }}</div>
+          {% if u.action_photo %}<img class="photo small" src="{{ url_for('uploaded', filename=u.action_photo) }}" alt="Action photo">{% endif %}
+        </li>
+      {% endfor %}
+    </ul>
+  </div>
+</div>
+{% endblock %}
+{% block scripts %}
+{% if c.lat is not none %}
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script>
+  const el = document.getElementById('miniMap');
+  const ll = [parseFloat(el.dataset.lat), parseFloat(el.dataset.lng)];
+  const m = L.map(el).setView(ll, 16);
+  L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {maxZoom: 19,
+    attribution: '&copy; OpenStreetMap contributors'}).addTo(m);
+  L.marker(ll).addTo(m);
+</script>
+{% endif %}
+{% endblock %}

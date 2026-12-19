@@ -1,0 +1,15 @@
+{% extends "base.html" %}
+{% block title %}Complaint submitted{% endblock %}
+{% block content %}
+<div class="card narrow center">
+  <div class="tick">✔</div>
+  <h1>Complaint submitted</h1>
+  <p>Thank you. It has been sent to <b>{{ c.department|dept }}</b>.</p>
+  <p class="muted">Save your ticket ID to follow progress:</p>
+  <div class="ticket" id="ticketBox">{{ c.ticket }}</div>
+  <div class="cta">
+    <button class="btn ghost" type="button" data-copy="{{ c.ticket }}">Copy ID</button>
+    <a class="btn" href="{{ url_for('track', ticket=c.ticket) }}">Track status</a>
+  </div>
+</div>
+{% endblock %}

@@ -1,0 +1,62 @@
+{% extends "base.html" %}
+{% block title %}Track complaint{% endblock %}
+{% block content %}
+<div class="card narrow">
+  <h1>Track your complaint</h1>
+  <form method="get" class="inlineform">
+    <input type="text" name="ticket" placeholder="Enter ticket ID, e.g. PW26-1A2B3C" value="{{ ticket or '' }}" required>
+    <button class="btn" type="submit">Track</button>
+  </form>
+</div>
+
+{% if searched and not c %}
+  <div class="card narrow"><p>No complaint found for that ticket ID. Please check it and try again.</p></div>
+{% elif c %}
+<div class="card">
+  <div class="head">
+    <div>
+      <div class="muted">Ticket</div>
+      <h2 class="mono">{{ c.ticket }}</h2>
+    </div>
+    <span class="badge s-{{ c.status }}">{{ c.status|status }}</span>
+  </div>
+
+  {% if c.status == 'rejected' %}
+    <div class="flash error">This complaint was closed as not actionable. See the latest remark below.</div>
+  {% else %}
+    {% set idx = PROGRESS_STEPS.index(c.status) %}
+    <ol class="progress">
+      {% for s in PROGRESS_STEPS %}
+        <li class="{{ 'done' if loop.index0 < idx else ('now' if loop.index0 == idx else '') }}"><span>{{ s|status }}</span></li>
+      {% endfor %}
+    </ol>
+  {% endif %}
+
+  <div class="grid2">
+    <div>
+      <img class="photo" src="{{ url_for('uploaded', filename=c.photo) }}" alt="Complaint photo">
+    </div>
+    <dl class="facts">
+      <dt>Type</dt><dd>{{ c.category|cat }}</dd>
+      <dt>Department</dt><dd>{{ c.department|dept }}</dd>
+      <dt>Location</dt><dd>{{ c.address or 'Shared GPS location' }}{% if c.city %}, {{ c.city }}{% endif %}</dd>
+      <dt>Filed on</dt><dd>{{ c.created_at|when }}</dd>
+      <dt>Last update</dt><dd>{{ c.updated_at|when }}</dd>
+      <dt>Details</dt><dd>{{ c.description }}</dd>
+    </dl>
+  </div>
+
+  <h3>Updates</h3>
+  <ul class="timeline">
+    {% for u in updates %}
+      <li>
+        <div class="when">{{ u.created_at|when }} · <span class="badge s-{{ u.status }}">{{ u.status|status }}</span></div>
+        <p>{{ u.remark }}</p>
+        <div class="muted">— {{ u.by_name }}</div>
+        {% if u.action_photo %}<img class="photo small" src="{{ url_for('uploaded', filename=u.action_photo) }}" alt="Action photo">{% endif %}
+      </li>
+    {% endfor %}
+  </ul>
+</div>
+{% endif %}
+{% endblock %}

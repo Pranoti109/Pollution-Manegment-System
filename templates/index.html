@@ -1,0 +1,29 @@
+{% extends "base.html" %}
+{% block title %}Home{% endblock %}
+{% block content %}
+<section class="hero">
+  <h1>See pollution? <span class="accent">Snap it. Report it.</span></h1>
+  <p class="lead">Take a photo, share the location, and your complaint goes straight to the right environment department. Track it until it is fixed.</p>
+  <p class="lead mr">प्रदूषण दिसलं? फोटो काढा, लोकेशन द्या — तक्रार थेट संबंधित विभागाकडे जाईल.</p>
+  <div class="cta">
+    <a class="btn big" href="{{ url_for('report') }}">📸 Report pollution</a>
+    <a class="btn ghost big" href="{{ url_for('track') }}">Track my complaint</a>
+  </div>
+</section>
+
+<section class="stats">
+  <div class="stat"><b>{{ total }}</b><span>Complaints filed</span></div>
+  <div class="stat"><b>{{ in_progress }}</b><span>In progress</span></div>
+  <div class="stat ok"><b>{{ resolved }}</b><span>Resolved</span></div>
+</section>
+
+<section class="how">
+  <h2>How it works</h2>
+  <div class="steps">
+    <div class="step"><i>1</i><h3>Capture</h3><p>Click a photo, pick the type of pollution, add the location.</p></div>
+    <div class="step"><i>2</i><h3>Auto-routing</h3><p>The complaint is sent to MPCB, the Municipal Corporation or Police based on its type.</p></div>
+    <div class="step"><i>3</i><h3>Inspection</h3><p>An officer verifies it, inspects the site and takes action.</p></div>
+    <div class="step"><i>4</i><h3>Resolved</h3><p>You can follow every update, with proof photos, using your ticket ID.</p></div>
+  </div>
+</section>
+{% endblock %}

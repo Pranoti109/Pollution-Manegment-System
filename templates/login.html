@@ -1,0 +1,14 @@
+{% extends "base.html" %}
+{% block title %}Officer login{% endblock %}
+{% block content %}
+<div class="card tiny">
+  <h1>Officer login</h1>
+  <form method="post">
+    <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+    <label>Username <input type="text" name="username" autocomplete="username" required autofocus></label>
+    <label>Password <input type="password" name="password" autocomplete="current-password" required></label>
+    <button class="btn full" type="submit">Sign in</button>
+  </form>
+  <p class="muted small">Demo accounts: <code>admin / admin123</code>, <code>mpcb1 / officer123</code>. Change these before going live.</p>
+</div>
+{% endblock %}

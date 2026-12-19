@@ -1,0 +1,48 @@
+{% extends "base.html" %}
+{% block title %}Pollution map{% endblock %}
+{% block head %}
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+{% endblock %}
+{% block content %}
+<h1>Public pollution map</h1>
+<p class="muted">Every dot is a reported complaint. Personal details are never shown here.</p>
+<div class="legend">
+  <span><i class="lg s-submitted"></i>Submitted</span>
+  <span><i class="lg s-under_review"></i>Under review</span>
+  <span><i class="lg s-inspection"></i>Inspection</span>
+  <span><i class="lg s-action_taken"></i>Action taken</span>
+  <span><i class="lg s-resolved"></i>Resolved</span>
+</div>
+<div id="map" class="map"></div>
+<p id="mapEmpty" class="muted" hidden>No located complaints yet.</p>
+{% endblock %}
+{% block scripts %}
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script>
+  const COLORS = {submitted:'#64748b', under_review:'#d97706', inspection:'#7c3aed',
+                  action_taken:'#0d9488', resolved:'#16a34a'};
+  const map = L.map('map').setView([21.1458, 79.0882], 11);  // Nagpur
+  L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+    maxZoom: 19, attribution: '&copy; OpenStreetMap contributors'}).addTo(map);
+
+  fetch("{{ url_for('api_map') }}").then(r => r.json()).then(items => {
+    if (!items.length) { document.getElementById('mapEmpty').hidden = false; return; }
+    const pts = [];
+    items.forEach(i => {
+      const m = L.circleMarker([i.lat, i.lng], {radius: 9, weight: 2, color: '#fff',
+        fillColor: COLORS[i.status] || '#64748b', fillOpacity: .9}).addTo(map);
+      const el = document.createElement('div');
+      const b = document.createElement('b'); b.textContent = i.category;
+      el.append(b, document.createElement('br'),
+                document.createTextNode(i.status_label + ' · ' + i.date),
+                document.createElement('br'));
+      const a = document.createElement('a');
+      a.href = "{{ url_for('track') }}?ticket=" + encodeURIComponent(i.ticket);
+      a.textContent = i.ticket; el.append(a);
+      m.bindPopup(el);
+      pts.push([i.lat, i.lng]);
+    });
+    map.fitBounds(pts, {padding: [40, 40], maxZoom: 14});
+  });
+</script>
+{% endblock %}

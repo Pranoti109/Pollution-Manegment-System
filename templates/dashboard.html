@@ -1,0 +1,55 @@
+{% extends "base.html" %}
+{% block title %}Dashboard{% endblock %}
+{% block content %}
+<div class="head">
+  <div>
+    <h1>Dashboard</h1>
+    <p class="muted">
+      {% if current_role == 'admin' %}All departments{% else %}{{ session.get('department')|dept }}{% endif %}
+      · {{ current_name }}
+    </p>
+  </div>
+  <a class="btn ghost" href="{{ url_for('export_csv') }}">⬇ Export CSV</a>
+</div>
+
+<section class="stats">
+  <div class="stat"><b>{{ counts.total }}</b><span>Total</span></div>
+  <div class="stat warn"><b>{{ counts.submitted }}</b><span>New</span></div>
+  <div class="stat"><b>{{ counts.open }}</b><span>Open</span></div>
+  <div class="stat ok"><b>{{ counts.resolved }}</b><span>Resolved</span></div>
+</section>
+
+<form method="get" class="filters">
+  <input type="search" name="q" value="{{ q }}" placeholder="Search ticket, area, text…">
+  <select name="status">
+    <option value="">All statuses</option>
+    {% for k, v in STATUSES %}<option value="{{ k }}" {{ 'selected' if f_status == k }}>{{ v }}</option>{% endfor %}
+  </select>
+  <select name="category">
+    <option value="">All types</option>
+    {% for k, c in CATEGORIES.items() %}<option value="{{ k }}" {{ 'selected' if f_category == k }}>{{ c.label }}</option>{% endfor %}
+  </select>
+  <button class="btn" type="submit">Filter</button>
+</form>
+
+<div class="tablewrap">
+<table class="tbl">
+  <thead><tr><th>Ticket</th><th>Type</th><th>Location</th><th>Priority</th><th>Status</th><th>Officer</th><th>Filed</th></tr></thead>
+  <tbody>
+  {% for r in rows %}
+    <tr onclick="location.href='{{ url_for('complaint_detail', cid=r.id) }}'">
+      <td class="mono"><a href="{{ url_for('complaint_detail', cid=r.id) }}">{{ r.ticket }}</a></td>
+      <td>{{ r.category|cat }}</td>
+      <td>{{ r.address or 'GPS only' }}{% if r.city %}<div class="muted small">{{ r.city }}</div>{% endif %}</td>
+      <td><span class="prio p-{{ r.priority }}">{{ r.priority }}</span></td>
+      <td><span class="badge s-{{ r.status }}">{{ r.status|status }}</span></td>
+      <td>{{ r.officer_name or '—' }}</td>
+      <td class="small">{{ r.created_at|when }}</td>
+    </tr>
+  {% else %}
+    <tr><td colspan="7" class="muted center">No complaints match.</td></tr>
+  {% endfor %}
+  </tbody>
+</table>
+</div>
+{% endblock %}

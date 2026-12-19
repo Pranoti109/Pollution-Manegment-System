@@ -1,0 +1,57 @@
+{% extends "base.html" %}
+{% block title %}Report pollution{% endblock %}
+{% block content %}
+<div class="card narrow">
+  <h1>Report pollution</h1>
+  <p class="muted">Fields marked * are required. Your name and phone are optional and are never shown publicly.</p>
+
+  <form method="post" enctype="multipart/form-data" id="reportForm" novalidate>
+    <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+    <input type="hidden" name="lat" id="lat" value="{{ form.get('lat','') }}">
+    <input type="hidden" name="lng" id="lng" value="{{ form.get('lng','') }}">
+
+    <label>Photo of the pollution *
+      <input type="file" name="photo" id="photo" accept="image/*" capture="environment" required>
+    </label>
+    <img id="preview" class="preview" alt="" hidden>
+
+    <label>Type of pollution *
+      <select name="category" required>
+        <option value="">Select…</option>
+        {% for key, c in CATEGORIES.items() %}
+          <option value="{{ key }}" {{ 'selected' if form.get('category') == key }}>{{ c.label }}</option>
+        {% endfor %}
+      </select>
+    </label>
+
+    <label>What is happening? *
+      <textarea name="description" rows="4" maxlength="1500" required
+        placeholder="e.g. Black smoke from a factory chimney every evening near the school">{{ form.get('description','') }}</textarea>
+    </label>
+
+    <div class="loc">
+      <button type="button" class="btn ghost" id="geoBtn">📍 Use my location</button>
+      <span id="geoStatus" class="muted"></span>
+    </div>
+
+    <label>Address / landmark *
+      <input type="text" name="address" id="address" maxlength="300" value="{{ form.get('address','') }}"
+        placeholder="Street, area, nearby landmark">
+    </label>
+    <label>City
+      <input type="text" name="city" maxlength="80" value="{{ form.get('city','Nagpur') }}">
+    </label>
+
+    <div class="row2">
+      <label>Your name (optional)
+        <input type="text" name="name" maxlength="80" value="{{ form.get('name','') }}">
+      </label>
+      <label>Phone (optional)
+        <input type="tel" name="phone" maxlength="20" value="{{ form.get('phone','') }}" placeholder="For officer follow-up">
+      </label>
+    </div>
+
+    <button class="btn big full" type="submit">Submit complaint</button>
+  </form>
+</div>
+{% endblock %}
